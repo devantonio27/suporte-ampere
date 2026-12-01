@@ -2,7 +2,7 @@
 
 > **Leia este arquivo antes de qualquer tarefa** (e o `AGENTS.md`, que define como trabalhar). Ele é a fonte de verdade sobre o estado do projeto e os próximos passos. **Atualize-o ao fim de cada tarefa relevante** (veja "Regras de manutenção").
 >
-> Última atualização: 2026-12-01 · Branch de trabalho: `develop` · Etapa em andamento: **2 (RAG)**
+> Última atualização: 2026-12-01 (chunking concluído) · Branch de trabalho: `develop` · Etapa em andamento: **2 (RAG)**
 
 ## 1. O que é o projeto
 
@@ -42,14 +42,16 @@ suporte-ampere/
     ├── pyproject.toml
     ├── ampere/
     │   ├── conhecimento/         # base fictícia: entrega.md, garantia.md, reembolso.md
+    │   ├── rag/                  # chunking.py (Chunk, dividir_markdown, carregar_chunks)
     │   ├── nucleo/               # config.py, modelos.py (fábrica), falsos.py (dublês)
     │   └── grafo/                # estado.py, nos.py, montagem.py
     └── tests/
         ├── nucleo/test_modelos.py
-        └── grafo/test_grafo_minimo.py
+        ├── grafo/test_grafo_minimo.py
+        └── rag/test_chunking.py
 ```
 
-Ainda **não existem**: pacote `rag/`, roteador, ferramentas, guardrails, memória, API, observabilidade, evals, frontend.
+Ainda **não existem**: embeddings, Qdrant, busca híbrida, roteador, ferramentas, guardrails, memória, API, observabilidade, evals, frontend.
 
 ## 5. Grafo atual
 
@@ -65,7 +67,7 @@ O diagrama no README deve crescer a cada etapa.
 | ----- | ----------------------------------------------------------------- | ------ |
 | 0     | Fundação: config tipada, fábrica de modelos por papel, testes, CI | ✅ (tag `etapa-0` ainda não existe localmente) |
 | 1     | Grafo mínimo com LangGraph (estado e nó gerador)                  | ✅ (tag `etapa-1` ainda não existe localmente) |
-| 2     | RAG: chunking, embeddings, Qdrant, busca híbrida                  | 🚧 base de conhecimento criada; falta o resto |
+| 2     | RAG: chunking, embeddings, Qdrant, busca híbrida                  | 🚧 base de conhecimento e chunking prontos; falta embeddings, Qdrant e busca híbrida |
 | 3     | Roteador de intenção                                              | ⬜ |
 | 4     | Agente com Ações (tool calling)                                   | ⬜ |
 | 5     | Humano no circuito (aprovação de reembolsos)                      | ⬜ |
@@ -80,16 +82,18 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 
 ## 7. Etapa em andamento: 2 — RAG
 
-**Feito:** base de conhecimento fictícia em `backend/ampere/conhecimento/` (commit `c5617da`).
+**Feito:**
+- Base de conhecimento fictícia em `backend/ampere/conhecimento/` (commit `c5617da`).
+- Chunking markdown (equivale ao `CHUNKER=markdown` do original): um chunk por seção `##`, com o título `#` do documento no texto. 11 chunks na base atual; `id` no formato `arquivo.md#Seção`. Código em `rag/chunking.py`, testes em `tests/rag/` (commits `2ebcbe4`, `64e7005`).
 
 **Próximos passos (ordem sugerida):**
-1. Criar pacote `backend/ampere/rag/` com interfaces (chunker, embedder, repositório vetorial).
-2. Chunking dos `.md` da base de conhecimento.
-3. Embeddings (via fábrica de modelos/interface, com dublê para testes).
-4. Indexação no Qdrant (vetores densos + esparsos para busca híbrida).
-5. Busca híbrida (densa + lexical) com fusão de resultados.
-6. Nó de recuperação no grafo: `recuperar → gerar_resposta`.
-7. Testes rápidos com dublês + testes `integration` para Qdrant/embeddings reais.
+1. Definir a interface do embedder em `rag/` (e do repositório vetorial).
+2. Embeddings (via fábrica de modelos/interface, com dublê para testes).
+3. Indexação no Qdrant (vetores densos + esparsos para busca híbrida).
+4. Busca híbrida (densa + lexical) com fusão de resultados.
+5. Nó de recuperação no grafo: `recuperar → gerar_resposta`.
+6. Testes rápidos com dublês + testes `integration` para Qdrant/embeddings reais.
+7. Repetir a pergunta de referência do experimento "antes e depois do RAG" (ver `AGENTS.md`).
 8. Atualizar README (tabela, diagrama, estrutura, chave Gemini) e este arquivo; fechar com tag `etapa-2`.
 
 ## 8. Convenções
@@ -113,7 +117,7 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 - README e `.env.example` não mencionam `GEMINI_API_KEY` / provedor Gemini.
 - `.env.example` diz "só o que a etapa 0 usa": ampliar conforme as etapas avançam.
 - Nenhuma tag `etapa-N` existe localmente: criar `etapa-0` e `etapa-1` nos commits corretos (ver `git log`) e dar push.
-- O `AGENTS.md` diz que o chunking está pronto, mas não há código de `rag/` no repositório. Confirmar onde está (outra branch? só local?) e alinhar.
+- O `AGENTS.md` ainda diz "chunking pronto" no estado atual; hoje isso é verdade, mas o status oficial fica aqui.
 - O `AGENTS.md` cita `nucleo/mensagens.py` (extração de texto de mensagens Gemini), que ainda não existe: criar quando necessário.
 
 ## 10. Regras de manutenção deste arquivo
@@ -121,6 +125,7 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 - Atualize **status do roadmap**, **estrutura**, **grafo atual** e **próximos passos** sempre que uma tarefa os alterar.
 - Ao fechar uma etapa: marcar ✅, mover os próximos passos da etapa seguinte para a seção 7 e atualizar a data no topo.
 - Registre decisões novas de arquitetura (e divergências em relação ao projeto original) na seção abaixo.
+- **Antes de abrir ou atualizar um PR, atualize este arquivo** (estado, estrutura, próximos passos) e inclua a mudança no PR.
 - Mantenha o arquivo curto e factual; detalhes longos ficam no README ou em docs próprios.
 
 ## 11. Registro de decisões
@@ -129,4 +134,5 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 | ---------- | ------- |
 | 2026-12-01 | Adicionado provedor Gemini à fábrica de modelos (divergência do original, que usa OpenAI/Groq). |
 | 2026-12-01 | Criado `CONTEXT.md` como contexto principal para agentes. |
+| 2026-12-01 | Chunking por seção `##` com título do documento em cada chunk (igual ao `CHUNKER=markdown` do original). |
 | 2026-12-01 | Criado `AGENTS.md` com regras de trabalho; status e próximos passos ficam só no `CONTEXT.md`. |
