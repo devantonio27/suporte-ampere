@@ -2,7 +2,7 @@
 
 > **Leia este arquivo antes de qualquer tarefa** (e o `AGENTS.md`, que define como trabalhar). Ele é a fonte de verdade sobre o estado do projeto e os próximos passos. **Atualize-o ao fim de cada tarefa relevante** (veja "Regras de manutenção").
 >
-> Última atualização: 2026-12-01 (chunking concluído) · Branch de trabalho: `develop` · Etapa em andamento: **2 (RAG)**
+> Última atualização: 2026-12-03 (embedder concluído) · Branch de trabalho: `develop` · Etapa em andamento: **2 (RAG)**
 
 ## 1. O que é o projeto
 
@@ -42,16 +42,16 @@ suporte-ampere/
     ├── pyproject.toml
     ├── ampere/
     │   ├── conhecimento/         # base fictícia: entrega.md, garantia.md, reembolso.md
-    │   ├── rag/                  # chunking.py (Chunk, dividir_markdown, carregar_chunks)
+    │   ├── rag/                  # chunking.py (Chunk, dividir_markdown, carregar_chunks), embeddings.py (Embedder, EmbedderFastEmbed, EmbedderFalso)
     │   ├── nucleo/               # config.py, modelos.py (fábrica), falsos.py (dublês)
     │   └── grafo/                # estado.py, nos.py, montagem.py
     └── tests/
         ├── nucleo/test_modelos.py
         ├── grafo/test_grafo_minimo.py
-        └── rag/test_chunking.py
+        └── rag/test_chunking.py, test_embeddings.py
 ```
 
-Ainda **não existem**: embeddings, Qdrant, busca híbrida, roteador, ferramentas, guardrails, memória, API, observabilidade, evals, frontend.
+Ainda **não existem**: repositório vetorial/Qdrant, busca híbrida, roteador, ferramentas, guardrails, memória, API, observabilidade, evals, frontend.
 
 ## 5. Grafo atual
 
@@ -67,7 +67,7 @@ O diagrama no README deve crescer a cada etapa.
 | ----- | ----------------------------------------------------------------- | ------ |
 | 0     | Fundação: config tipada, fábrica de modelos por papel, testes, CI | ✅ (tag `etapa-0` ainda não existe localmente) |
 | 1     | Grafo mínimo com LangGraph (estado e nó gerador)                  | ✅ (tag `etapa-1` ainda não existe localmente) |
-| 2     | RAG: chunking, embeddings, Qdrant, busca híbrida                  | 🚧 base de conhecimento e chunking prontos; falta embeddings, Qdrant e busca híbrida |
+| 2     | RAG: chunking, embeddings, Qdrant, busca híbrida                  | 🚧 base de conhecimento, chunking e embedder prontos; falta Qdrant, busca híbrida e nó de recuperação |
 | 3     | Roteador de intenção                                              | ⬜ |
 | 4     | Agente com Ações (tool calling)                                   | ⬜ |
 | 5     | Humano no circuito (aprovação de reembolsos)                      | ⬜ |
@@ -85,16 +85,16 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 **Feito:**
 - Base de conhecimento fictícia em `backend/ampere/conhecimento/` (commit `c5617da`).
 - Chunking markdown (equivale ao `CHUNKER=markdown` do original): um chunk por seção `##`, com o título `#` do documento no texto. 11 chunks na base atual; `id` no formato `arquivo.md#Seção`. Código em `rag/chunking.py`, testes em `tests/rag/` (commits `2ebcbe4`, `64e7005`).
+- Interface `Embedder` (`dimensao`, `embutir_documentos`, `embutir_consulta`) em `rag/embeddings.py`, com `EmbedderFastEmbed` (local, ONNX na CPU, sem token; import preguiçoso) e `EmbedderFalso` (sacola de palavras com hash, determinístico). A config já tem `MODELO_EMBEDDING` e `DIMENSAO_EMBEDDING` (padrão multilíngue de 384 dimensões), mas nada ainda lê esses valores para criar o embedder: essa ligação entra com o nó de recuperação. Dependências `fastembed` e `qdrant-client` adicionadas (commits `fc0420c`, `cabef5b`, `d4e8440`).
 
 **Próximos passos (ordem sugerida):**
-1. Definir a interface do embedder em `rag/` (e do repositório vetorial).
-2. Embeddings (via fábrica de modelos/interface, com dublê para testes).
-3. Indexação no Qdrant (vetores densos + esparsos para busca híbrida).
-4. Busca híbrida (densa + lexical) com fusão de resultados.
-5. Nó de recuperação no grafo: `recuperar → gerar_resposta`.
-6. Testes rápidos com dublês + testes `integration` para Qdrant/embeddings reais.
-7. Repetir a pergunta de referência do experimento "antes e depois do RAG" (ver `AGENTS.md`).
-8. Atualizar README (tabela, diagrama, estrutura, chave Gemini) e este arquivo; fechar com tag `etapa-2`.
+1. Interface do repositório vetorial em `rag/` (indexar chunks, buscar por consulta), com implementação Qdrant e dublê em memória.
+2. Indexação no Qdrant com vetores densos + esparsos (para busca híbrida).
+3. Busca híbrida (densa + lexical) com fusão de resultados (RRF).
+4. Nó de recuperação no grafo: `recuperar_contexto → gerar_resposta`.
+5. Testes rápidos com dublês + testes `integration` para Qdrant/embeddings reais.
+6. Repetir a pergunta de referência do experimento "antes e depois do RAG" (ver `AGENTS.md`).
+7. Atualizar README (tabela, diagrama, estrutura, chave Gemini) e este arquivo; fechar com tag `etapa-2`.
 
 ## 8. Convenções
 
@@ -114,10 +114,9 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 ## 9. Pendências conhecidas
 
 - Definir a **licença** do repositório e conferir a do projeto original antes de tornar público.
-- README e `.env.example` não mencionam `GEMINI_API_KEY` / provedor Gemini.
+- README e `.env.example` não mencionam o provedor Gemini nem a chave `GOOGLE_API_KEY` (nome usado em `config.py`).
 - `.env.example` diz "só o que a etapa 0 usa": ampliar conforme as etapas avançam.
 - Nenhuma tag `etapa-N` existe localmente: criar `etapa-0` e `etapa-1` nos commits corretos (ver `git log`) e dar push.
-- O `AGENTS.md` ainda diz "chunking pronto" no estado atual; hoje isso é verdade, mas o status oficial fica aqui.
 - O `AGENTS.md` cita `nucleo/mensagens.py` (extração de texto de mensagens Gemini), que ainda não existe: criar quando necessário.
 
 ## 10. Regras de manutenção deste arquivo
@@ -136,3 +135,4 @@ Cada etapa fecha com uma tag git (`etapa-N`).
 | 2026-12-01 | Criado `CONTEXT.md` como contexto principal para agentes. |
 | 2026-12-01 | Chunking por seção `##` com título do documento em cada chunk (igual ao `CHUNKER=markdown` do original). |
 | 2026-12-01 | Criado `AGENTS.md` com regras de trabalho; status e próximos passos ficam só no `CONTEXT.md`. |
+| 2026-12-03 | Embeddings locais com fastembed atrás da interface `Embedder`, separados da fábrica de modelos por papel (embedder não é LLM). |
