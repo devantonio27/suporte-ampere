@@ -22,3 +22,6 @@ class Config(BaseSettings):
     modelo_juiz: str = "gpt-6.1-sol"
     provedor_trabalhador: Provedor = "groq"
     modelo_trabalhador: str = "openai/gpt-oss-120b"
+
+    modelo_embedding: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    dimensao_embedding: int = 384
